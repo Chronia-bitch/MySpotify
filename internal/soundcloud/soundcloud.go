@@ -157,7 +157,7 @@ type httpStatusError struct {
 }
 
 func (e *httpStatusError) Error() string {
-	return fmt.Sprintf("soundcloud: HTTP %d", e.code)
+	return fmt.Sprintf("soundcloud: HTTP %d (%s)", e.code, e.url)
 }
 
 // apiGet calls api-v2 with client_id attached, retrying once with a freshly
@@ -201,17 +201,18 @@ type scTranscoding struct {
 }
 
 type scTrack struct {
-	ID           int64  `json:"id"`
-	Kind         string `json:"kind"`
-	Title        string `json:"title"`
-	Duration     int64  `json:"duration"`
-	FullDuration int64  `json:"full_duration"`
-	ArtworkURL   string `json:"artwork_url"`
-	PermalinkURL string `json:"permalink_url"`
-	Policy       string `json:"policy"`
-	Streamable   *bool  `json:"streamable"`
-	User         scUser `json:"user"`
-	Media        struct {
+	ID                 int64  `json:"id"`
+	Kind               string `json:"kind"`
+	Title              string `json:"title"`
+	Duration           int64  `json:"duration"`
+	FullDuration       int64  `json:"full_duration"`
+	ArtworkURL         string `json:"artwork_url"`
+	PermalinkURL       string `json:"permalink_url"`
+	Policy             string `json:"policy"`
+	Streamable         *bool  `json:"streamable"`
+	TrackAuthorization string `json:"track_authorization"`
+	User               scUser `json:"user"`
+	Media              struct {
 		Transcodings []scTranscoding `json:"transcodings"`
 	} `json:"media"`
 }
@@ -395,62 +396,98 @@ func ResolveMedia(uri string) (*spotify.Media, error) {
 	if tr.Policy == "BLOCK" || len(tr.Media.Transcodings) == 0 {
 		return nil, ErrUnavailable
 	}
-	tc := pickTranscoding(tr.Media.Transcodings)
-	if tc == nil || tc.URL == "" {
+	candidates := rankTranscodings(tr.Media.Transcodings)
+	if len(candidates) == 0 {
 		return nil, ErrUnavailable
 	}
-	streamJSON, err := apiGet(tc.URL)
-	if err != nil {
-		return nil, err
-	}
-	var stream struct {
-		URL string `json:"url"`
-	}
-	if err := json.Unmarshal(streamJSON, &stream); err != nil || stream.URL == "" {
-		return nil, ErrUnavailable
-	}
-	dur := time.Duration(tr.Duration) * time.Millisecond
-	if tc.Format.Protocol == "progressive" {
+	var lastErr error
+	for _, tc := range candidates {
+		tcURL := tc.URL
+		if tr.TrackAuthorization != "" {
+			sep := "?"
+			if strings.Contains(tcURL, "?") {
+				sep = "&"
+			}
+			tcURL += sep + "track_authorization=" + url.QueryEscape(tr.TrackAuthorization)
+		}
+		streamJSON, err := apiGet(tcURL)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		var stream struct {
+			URL string `json:"url"`
+		}
+		if err := json.Unmarshal(streamJSON, &stream); err != nil || stream.URL == "" {
+			lastErr = ErrUnavailable
+			continue
+		}
+		dur := time.Duration(tr.Duration) * time.Millisecond
+		bitrate := 128000
+		if strings.Contains(tc.Preset, "160k") {
+			bitrate = 160000
+		} else if strings.Contains(tc.Preset, "96k") {
+			bitrate = 96000
+		}
+		if tc.Format.Protocol == "progressive" {
+			return &spotify.Media{
+				File:     stream.URL,
+				Duration: dur,
+				Bitrate:  bitrate,
+			}, nil
+		}
+		manifest, err := httpGet(stream.URL)
+		if err != nil {
+			lastErr = err
+			continue
+		}
 		return &spotify.Media{
-			File:     stream.URL,
+			Manifest: string(manifest),
 			Duration: dur,
-			Bitrate:  128000,
+			Bitrate:  bitrate,
 		}, nil
 	}
-	manifest, err := httpGet(stream.URL)
-	if err != nil {
-		return nil, err
+	if lastErr != nil {
+		return nil, lastErr
 	}
-	return &spotify.Media{
-		Manifest: string(manifest),
-		Duration: dur,
-		Bitrate:  128000,
-	}, nil
+	return nil, ErrUnavailable
 }
 
-// pickTranscoding selects the best playable stream: progressive MP3 first
-// (simplest and most reliable in HTML5 audio), then HLS MP3, then any HLS.
-func pickTranscoding(list []scTranscoding) *scTranscoding {
-	var hlsMP3, hlsAny *scTranscoding
+// rankTranscodings orders playable transcodings by reliability and quality:
+// progressive MP3 first, then AAC-in-MP4 HLS (160k before 96k), then MP3 HLS,
+// avoiding audio/mpegurl ABR stubs that require different parameters.
+func rankTranscodings(list []scTranscoding) []*scTranscoding {
+	var prog, aacHQ, aacOther, hlsMP3, hlsOther []*scTranscoding
 	for i := range list {
 		tc := &list[i]
 		if tc.URL == "" {
 			continue
 		}
-		if tc.Format.Protocol == "progressive" && strings.Contains(tc.Format.MimeType, "mpeg") {
-			return tc
+		mime := strings.ToLower(tc.Format.MimeType)
+		if strings.Contains(mime, "mpegurl") || strings.HasPrefix(tc.Preset, "abr_") {
+			continue
 		}
-		if tc.Format.Protocol == "hls" {
-			if hlsMP3 == nil && strings.Contains(tc.Format.MimeType, "mpeg") {
-				hlsMP3 = tc
-			}
-			if hlsAny == nil {
-				hlsAny = tc
+		switch tc.Format.Protocol {
+		case "progressive":
+			prog = append(prog, tc)
+		case "hls":
+			switch {
+			case strings.Contains(mime, "audio/mp4") && strings.Contains(tc.Preset, "160k"):
+				aacHQ = append(aacHQ, tc)
+			case strings.Contains(mime, "audio/mp4"):
+				aacOther = append(aacOther, tc)
+			case strings.HasPrefix(mime, "audio/mpeg"):
+				hlsMP3 = append(hlsMP3, tc)
+			default:
+				hlsOther = append(hlsOther, tc)
 			}
 		}
 	}
-	if hlsMP3 != nil {
-		return hlsMP3
-	}
-	return hlsAny
+	out := make([]*scTranscoding, 0, len(list))
+	out = append(out, prog...)
+	out = append(out, aacHQ...)
+	out = append(out, aacOther...)
+	out = append(out, hlsMP3...)
+	out = append(out, hlsOther...)
+	return out
 }

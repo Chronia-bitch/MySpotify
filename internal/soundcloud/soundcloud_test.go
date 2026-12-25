@@ -4,8 +4,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
+
+	"vinyl/internal/spotify"
 )
 
 func setupMockServer(t *testing.T, handler http.HandlerFunc) {
@@ -118,5 +121,57 @@ func TestResolveMedia(t *testing.T) {
 	}
 	if m2.File != "" || !strings.Contains(m2.Manifest, "#EXTM3U") {
 		t.Errorf("HLS track: got File=%q Manifest=%q", m2.File, m2.Manifest)
+	}
+}
+
+// Live test against real SoundCloud servers; skipped unless LIVE is set.
+func TestLiveSoundCloud(t *testing.T) {
+	if os.Getenv("LIVE") == "" {
+		t.Skip("set LIVE=1 to run live SoundCloud test")
+	}
+	tracks, err := SearchTracks("lofi hip hop", 5)
+	if err != nil {
+		t.Fatalf("SearchTracks: %v", err)
+	}
+	if len(tracks) == 0 {
+		t.Fatal("SearchTracks returned 0 tracks")
+	}
+	for i, tr := range tracks {
+		t.Logf("[%d] %s — %s (%s) dur=%dms playable=%v", i, tr.Name, tr.ArtistNames(), tr.URI(), tr.Duration, tr.Playable())
+	}
+	var resolved *spotify.Media
+	for _, tr := range tracks {
+		m, err := ResolveMedia(tr.URI())
+		if err != nil {
+			t.Logf("ResolveMedia(%s): %v", tr.URI(), err)
+			continue
+		}
+		resolved = m
+		t.Logf("Resolved %s: File=%q ManifestLen=%d Duration=%v", tr.URI(), m.File, len(m.Manifest), m.Duration)
+		break
+	}
+	if resolved == nil {
+		t.Fatal("could not resolve any SoundCloud track")
+	}
+	if resolved.File != "" {
+		req, _ := http.NewRequest(http.MethodGet, resolved.File, nil)
+		req.Header.Set("Range", "bytes=0-1023")
+		res, err := spotify.Client.Do(req)
+		if err != nil {
+			t.Fatalf("stream fetch: %v", err)
+		}
+		res.Body.Close()
+		t.Logf("Stream HTTP %s (%s)", res.Status, res.Header.Get("Content-Type"))
+		if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusPartialContent {
+			t.Fatalf("unexpected stream HTTP status: %s", res.Status)
+		}
+	} else if !strings.Contains(resolved.Manifest, "#EXTM3U") {
+		t.Fatalf("invalid HLS manifest: %.120q", resolved.Manifest)
+	} else {
+		preview := resolved.Manifest
+		if len(preview) > 500 {
+			preview = preview[:500]
+		}
+		t.Logf("HLS manifest preview:\n%s", preview)
 	}
 }
