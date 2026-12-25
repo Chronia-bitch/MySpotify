@@ -37,7 +37,7 @@ func searchApp() *app {
 // lists the rest, and "show less" folds them again.
 func TestSearchFoldsSongs(t *testing.T) {
 	a := searchApp()
-	tt := ui.NewTester(a.view, 1200, 900)
+	tt := ui.NewTester(a.view, 1200, 990)
 	tt.Frame()
 	if _, ok := tt.Find("歌10"); !ok {
 		t.Fatal("the tenth song does not show")

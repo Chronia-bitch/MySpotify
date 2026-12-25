@@ -188,9 +188,9 @@ func (a *app) coverPlayButton(c *ui.Context, id string, shown bool) {
 // chartCard shows a chart with its top three songs beside its cover.
 func (a *app) chartCard(c *ui.Context, pl *spotify.Playlist) {
 	p := a.pal
-	card := ui.ButtonBase(c).Gap(14).Padding(12).Radius(14).AlignItems(ui.Center).FocusRing(false).Label(pl.DisplayName())
+	card := ui.ButtonBase(c).Gap(14).Padding(12).Radius(12).AlignItems(ui.Center).FocusRing(false).Label(pl.DisplayName()).Border(1, p.hairline)
 	hovered := card.Hovered()
-	bg := p.hover
+	bg := p.panelDark
 	if hovered {
 		bg = p.press
 	}
@@ -306,7 +306,7 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 						if a.isSaved(pl.ID) {
 							icon, label = iconCheck, l10n.T("已收藏")
 						}
-						if pillButton(c.Key("save"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
+						if pillButton(c.Key("save"), icon, label, p.panelDark, p.text).Border(1, p.hairline).Clicked() {
 							a.toggleSaved(pl)
 						}
 					}

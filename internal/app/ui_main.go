@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 
 	"vinyl/internal/l10n"
@@ -15,7 +14,11 @@ import (
 	"vinyl/internal/spotify"
 )
 
-const sidebarWidth = 232
+const (
+	sidebarWidth = 232
+	panelGap     = 8
+	panelRadius  = 12
+)
 
 // appFont is the interface's font. Han characters are in YaHei: left to
 // the system, they fall back by the language, and outside Chinese ones a
@@ -68,36 +71,40 @@ func (a *app) view(c *ui.Context) {
 		a.sideOpen = false
 	}
 	root.Children(func() {
-		page := ui.Row(c).Fill().AlignItems(ui.Stretch)
-		page.Children(func() {
-			if npOpen && npSettled {
-				// Covered by Now Playing: not built, which would cost each
-				// of its frames as much again as the stage itself. Where
-				// it is scrolled is the app's (pageScroll, navScroll,
-				// trackList), so it shows again as it was.
-				return
-			}
-			if !narrow {
-				side := ui.Column(c).Width(sidebarWidth)
-				if !c.Vibrancy() {
-					side.Background(p.sidebar)
-				}
-				side.Children(func() { a.sidebar(c) })
-			}
-			border := p.hairline
-			if narrow {
-				border = ui.Transparent // along the window's edge, not a sidebar
-			}
-			// Keyed, so that a popover of the sidebar opening or closing
-			// keeps what the page and its bars hold, their edges' fades.
-			ui.Box(c.Key("main")).Grow(1).Background(p.bg).BorderWidth(0, 0, 0, 1).BorderColor(border).Children(func() {
-				a.content(c)
-				// The bars float over the page, which scrolls under them:
-				// positioned, they paint over it.
-				a.pageTop(c)
+		if !(npOpen && npSettled) {
+			a.hazyBackdrop(c)
+			// Positioned over the backdrop, which is positioned too: positioned
+			// elements paint over in-flow ones in MyGo.
+			ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).AlignItems(ui.Stretch).Children(func() {
+				page := ui.Row(c).Grow(1).MinHeight(0).Padding(panelGap, panelGap, 0, panelGap).Gap(panelGap).AlignItems(ui.Stretch)
+				page.Children(func() {
+					if !narrow {
+						side := ui.Column(c).Width(sidebarWidth).Radius(panelRadius).Background(p.sidebar).Border(1, p.hairline)
+						side.Children(func() { a.sidebar(c) })
+					}
+					// Keyed, so that a popover of the sidebar opening or closing
+					// keeps what the page and its bars hold, their edges' fades.
+					ui.Box(c.Key("main")).Grow(1).Radius(panelRadius).Background(p.panel).Border(1, p.hairline).Clip().Children(func() {
+						a.content(c)
+						// The top strip floats over the page, which scrolls under it.
+						a.pageTop(c)
+						// Subtle bottom fade when content extends past the panel's foot.
+						if a.underBottom {
+							fade := ui.RGBA(0, 0, 0, 0.28)
+							if !p.dark {
+								fade = ui.RGBA(255, 255, 255, 0.45)
+							}
+							ui.Box(c.Key("bottom-edge")).Absolute().Left(0).Right(0).Bottom(0).Height(28).PassThrough().
+								LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+									{Color: fade.Alpha(0), At: 0},
+									{Color: fade, At: 1},
+								}})
+						}
+					})
+				})
 				a.playerBar(c)
 			})
-		})
+		}
 		if a.sideOpen {
 			a.sideDrawer(c)
 		}
@@ -141,8 +148,8 @@ func (a *app) sideDrawer(c *ui.Context) {
 	if scrim.Clicked() {
 		shut()
 	}
-	ui.Column(c.Key("side-drawer")).Absolute().Top(0).Left(0).Bottom(0).Width(sidebarWidth).
-		Background(a.pal.sidebar).Shadow(0, 0, 32, 0, ui.RGBA(0, 0, 0, 0.3)).
+	ui.Column(c.Key("side-drawer")).Absolute().Top(panelGap).Left(panelGap).Bottom(playerBarHeight).Width(sidebarWidth).
+		Radius(panelRadius).Background(a.pal.surface).Border(1, a.pal.hairline).Clip().Shadow(0, 0, 32, 0, ui.RGBA(0, 0, 0, 0.35)).
 		Children(func() { a.sidebar(c) })
 }
 
@@ -307,12 +314,12 @@ func (a *app) sidebar(c *ui.Context) {
 	// the title bar it reaches up into would.
 	ui.Column(c).Fill().Padding(top, 14, 14, 14).Gap(4).DragWindow().Children(func() {
 		// The search field.
-		field := ui.Row(c).Height(32).PaddingX(10).Gap(7).Radius(9).AlignItems(ui.Center).Margin(0, 0, 14, 0)
+		field := ui.Row(c).Height(32).PaddingX(10).Gap(7).Radius(8).AlignItems(ui.Center).Margin(0, 0, 14, 0)
 		focused := c.Focused(a.searchBox)
 		if focused {
-			field.Background(p.bg).Shadow(0, 0, 0, 3, p.accent.Alpha(0.25)).Border(1, p.accent.Alpha(0.6))
+			field.Background(p.panelDark).Shadow(0, 0, 0, 3, p.accent.Alpha(0.25)).Border(1, p.accent.Alpha(0.65))
 		} else {
-			field.Background(p.hover).Border(1, p.hairline)
+			field.Background(p.panelDark).Border(1, p.hairline)
 		}
 		field.Children(func() {
 			ui.Icon(c, iconSearch).Size(14, 14).TextColor(p.muted)
@@ -373,14 +380,14 @@ const playerBarHeight = 84
 const pageGap = 12
 
 // insets returns the room the bars over a page take at its top and its
-// bottom: pages pad their content by it, and scroll under the bars.
+// bottom: pages pad their content by it.
 func (a *app) insets(c *ui.Context) (top, bottom float32) {
 	top = topBar(c)
 	if runtime.GOOS == "darwin" {
 		// The edge reaches a little below the traffic lights' strip.
 		top += topEdgePad
 	}
-	return top, playerBarHeight
+	return top, 16
 }
 
 // topEdgePad is the room the edge over a page leaves below the strip, on
@@ -412,18 +419,17 @@ func (a *app) startMark(c *ui.Context) {
 	b := ui.Box(c.Key("start-mark")).Height(0).Bounds()
 	if b.W > 0 {
 		top, _ := a.insets(c)
-		a.underTop = b.Y < top+pageGap-0.5
+		a.underTop = b.Y < panelGap+top+pageGap-0.5
 	}
 }
 
 // endMark marks where a page's content ends, last in what scrolls: while it
-// is below the top of the player, content is under the player.
+// is below the foot of the main panel, more content sits below.
 func (a *app) endMark(c *ui.Context) {
 	b := ui.Box(c.Key("end-mark")).Height(0).Bounds()
 	if b.W > 0 {
 		_, h := c.Size()
-		_, bottom := a.insets(c)
-		a.underBottom = b.Y > h-bottom+0.5
+		a.underBottom = b.Y > h-playerBarHeight+0.5
 	}
 }
 
@@ -437,14 +443,39 @@ func edgeShown(el ui.Element, under bool) float32 {
 	return el.AnimateTo("shown", target, ui.Animation{Duration: 180 * time.Millisecond})
 }
 
-// pageTop is the strip over the top of a page, frosting what scrolls under
-// it as macOS 26's hard scroll edge does: it drags the window, and holds
-// the button of the sidebar where that is away, and the back button once
-// there is a page to go back to.
+// navPillButton is a Hazy-style rounded-square translucent navigation button
+// for the top strip (back, forward, sidebar toggle).
+func (a *app) navPillButton(c *ui.Context, icon *ui.SVG, label string) ui.Element {
+	p := a.pal
+	b := ui.ButtonBase(c).Size(32, 32).Center().Radius(8).Label(label).TextColor(p.text).Border(1, p.hairline)
+	bg := p.panelDark
+	if b.Hovered() {
+		bg = p.press
+	}
+	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+	pose := ui.Pose{}
+	if b.Pressed() {
+		pose.Scale = 0.90
+	}
+	b.AnimatePose(pose, ui.Snappy)
+	b.Children(func() { ui.Icon(c, icon).Size(16, 16) })
+	return b
+}
+
+// pageTop is the translucent strip over the top of the main glass panel:
+// it drags the window and holds the Hazy-style rounded-square navigation buttons.
 func (a *app) pageTop(c *ui.Context) {
+	p := a.pal
 	top, _ := a.insets(c)
+	fade := ui.RGBA(0, 0, 0, 0.42)
+	if !p.dark {
+		fade = ui.RGBA(255, 255, 255, 0.62)
+	}
 	edge := ui.Box(c.Key("top-edge")).Absolute().Top(0).Left(0).Right(0).Height(top).DragWindow().
-		Material(glass.ScrollEdge{Hard: true, Background: a.pal.bg})
+		LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+			{Color: fade, At: 0},
+			{Color: fade.Alpha(0), At: 1},
+		}})
 	edge.Opacity(edgeShown(edge, a.underTop))
 	w, _ := c.Size()
 	narrow := sideWidth(w) == 0
@@ -453,21 +484,21 @@ func (a *app) pageTop(c *ui.Context) {
 		left = c.TitleBar().Left + 8 // clear of the traffic lights
 	}
 	if narrow || len(a.history) > 0 || len(a.forward) > 0 {
-		ui.Row(c).Absolute().Top(0).Left(left).Height(topBar(c)).AlignItems(ui.Center).Children(func() {
-			if narrow && iconButton(c.Key("side"), iconSidebar, 18, a.pal.muted, l10n.T("侧边栏")).Clicked() {
+		ui.Row(c).Absolute().Top(0).Left(left).Height(topBar(c)).Gap(8).AlignItems(ui.Center).Children(func() {
+			if narrow && a.navPillButton(c.Key("side"), iconSidebar, l10n.T("侧边栏")).Clicked() {
 				a.sideOpen = true
 			}
 			if len(a.history) == 0 && len(a.forward) == 0 {
 				return
 			}
-			back := iconButton(c.Key("back"), iconBack, 18, a.pal.muted, l10n.T("返回")).Disabled(len(a.history) == 0)
+			back := a.navPillButton(c.Key("back"), iconBack, l10n.T("返回")).Disabled(len(a.history) == 0)
 			if len(a.history) == 0 {
 				back.Opacity(0.35)
 			}
 			if back.Clicked() {
 				a.back()
 			}
-			if len(a.forward) > 0 && iconButton(c.Key("forward"), iconForward, 18, a.pal.muted, l10n.T("前进")).Clicked() {
+			if len(a.forward) > 0 && a.navPillButton(c.Key("forward"), iconForward, l10n.T("前进")).Clicked() {
 				a.goForward()
 			}
 		})

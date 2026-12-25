@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 
 	"vinyl/internal/l10n"
@@ -255,9 +254,9 @@ type popover struct {
 
 func popoverColors(dark bool) popover {
 	if dark {
-		return popover{fill: ui.Hex("#2b2b2e"), edge: ui.RGBA(255, 255, 255, 0.14), track: ui.RGBA(255, 255, 255, 0.16), knob: ui.Hex("#ececec")}
+		return popover{fill: ui.RGBA(18, 18, 22, 0.92), edge: ui.RGBA(255, 255, 255, 0.18), track: ui.RGBA(255, 255, 255, 0.18), knob: ui.Hex("#ffffff")}
 	}
-	return popover{fill: ui.Hex("#f6f6f6"), edge: ui.RGBA(0, 0, 0, 0.12), track: ui.RGBA(0, 0, 0, 0.12), knob: ui.Hex("#ffffff")}
+	return popover{fill: ui.RGBA(248, 249, 252, 0.94), edge: ui.RGBA(0, 0, 0, 0.12), track: ui.RGBA(0, 0, 0, 0.12), knob: ui.Hex("#ffffff")}
 }
 
 // nativeVolumeSlider is a vertical slider as AppKit draws one: a thin
@@ -456,18 +455,13 @@ func (a *app) setRate(r float64) {
 	a.settings.save()
 }
 
-// playerBar runs along the foot of the content: what plays, its controls
-// and its progress, and the volume.
+// playerBar runs along the full foot of the window over the Hazy blurred
+// backdrop: what plays, its controls and green progress bar, and the volume.
 func (a *app) playerBar(c *ui.Context) {
 	p := a.pal
 	pl := a.pl
 	tr := pl.Current()
 	a.tickTimes(c)
-	// Over the foot of the page: while content is under it, its edge frosts
-	// it, with a hairline along the top.
-	edge := ui.Box(c.Key("bottom-edge")).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).
-		Material(glass.ScrollEdge{Hard: true, Bottom: true, Background: p.bg})
-	edge.Opacity(edgeShown(edge, a.underBottom))
 	// The sides share what is left around the middle, which can shrink to
 	// its buttons' content width. Optional video and bitrate badges stay
 	// hidden where space is tight; count every control actually shown.
@@ -480,14 +474,14 @@ func (a *app) playerBar(c *ui.Context) {
 		controls += 32 + 4
 	}
 	w, _ := c.Size()
-	room := w - sideWidth(w) - 1 - 2*20 - 2*20 - 150 - 300 - controls
+	room := w - 2*20 - 2*20 - 150 - 300 - controls
 	mv := tr != nil && pl.HasVideo() && room >= 32+4
 	videoSpace := float32(0)
 	if mv {
 		videoSpace = 32 + 4
 	}
 	badge := tr != nil && pl.Bitrate() > 0 && room-videoSpace >= 44+4
-	ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PaddingX(20).Gap(20).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("player-bar")).Height(playerBarHeight).PaddingX(20).Gap(20).AlignItems(ui.Center).Children(func() {
 		// What plays.
 		ui.Row(c).Grow(1).Basis(0).MinWidth(150).Children(func() {
 			if tr == nil {
@@ -533,9 +527,9 @@ func (a *app) playerBar(c *ui.Context) {
 		ui.Column(c).Basis(440).Shrink(1).Gap(0).AlignItems(ui.Stretch).Children(func() {
 			a.transport(c, p.text, p.muted, p.accent, 18)
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(-4, 0, 0, 0).Children(func() {
-				ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(p.faint).Width(34).TextAlign(ui.End)
-				a.scrubber(c.Key("bar-scrub"), &a.barScrub, p.press, p.text.Alpha(0.75), 14, p.accent).Grow(1)
-				ui.Text(c, clock(pl.Duration())).FontSize(10.5).FontFeatures("tnum").TextColor(p.faint).Width(34)
+				ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(p.muted).Width(34).TextAlign(ui.End)
+				a.scrubber(c.Key("bar-scrub"), &a.barScrub, p.press, p.accent, 14, p.accent).Grow(1)
+				ui.Text(c, clock(pl.Duration())).FontSize(10.5).FontFeatures("tnum").TextColor(p.muted).Width(34)
 			})
 		})
 

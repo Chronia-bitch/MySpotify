@@ -17,7 +17,7 @@ func TestPlayerBarKeepsTheSpeaker(t *testing.T) {
 	a.settings = defaultSettings()
 	a.pl.Cue([]spotify.Track{{ID: "7", Name: "那些你很冒险的梦 (Live)", Artists: []spotify.Artist{{Name: "林俊杰"}}, Duration: 199000}})
 	a.pl.SetMedia(&spotify.Media{Bitrate: 256000, Video: "v"})
-	for _, w := range []int{880, 1180} {
+	for _, w := range []int{640, 1180} {
 		tt := ui.NewTester(a.view, w, 600)
 		tt.Frame()
 		r, ok := tt.Find(l10n.T("音量"))
@@ -25,7 +25,7 @@ func TestPlayerBarKeepsTheSpeaker(t *testing.T) {
 			t.Fatalf("%d wide: the speaker at %+v (found %v), out of the window", w, r, ok)
 		}
 		_, badge := tt.Find("256k")
-		if badge != (w > 880) {
+		if badge != (w > 640) {
 			t.Errorf("%d wide: badge shown %v", w, badge)
 		}
 	}

@@ -44,12 +44,12 @@ func (a *app) settingsPage(c *ui.Context) {
 	top, bottom := a.insets(c)
 	ui.Scroll(c.Key("settings")).TrackScroll(&a.pageScroll).Grow(1).
 		Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).
-		Background(p.sidebar).Gap(8).Children(func() {
+		Gap(8).Children(func() {
 		a.startMark(c)
 		defer a.endMark(c)
 		group := func(title string, rows func()) {
 			ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(p.muted).Margin(14, 4, 4, 4)
-			ui.Column(c).Radius(12).Background(p.bg).Border(1, p.hairline).Dividers(1, p.hairline).Children(rows)
+			ui.Column(c).Radius(12).Background(p.panelDark).Border(1, p.hairline).Dividers(1, p.hairline).Children(rows)
 		}
 		row := func(label, desc string, control func()) {
 			ui.Row(c).Padding(12, 16).Gap(16).AlignItems(ui.Center).MinHeight(48).Children(func() {

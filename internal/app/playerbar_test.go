@@ -91,12 +91,12 @@ func TestPlayerBarResizeKeepsControlsVisible(t *testing.T) {
 						}
 						wide[label] = r
 					}
-					for _, width := range []int{1000, 935, 880, 1180} {
+					for _, width := range []int{1000, 935, 880, 640, 1180} {
 						tt.SetSize(width, 600)
 						visible := append([]string{}, labels...)
 						for _, label := range optional {
 							_, shown := tt.Find(label)
-							if width == 880 && shown || width == 1180 && !shown {
+							if width == 640 && shown || width == 1180 && !shown {
 								t.Fatalf("width %d: optional control %q shown %v", width, label, shown)
 							}
 							if shown {
@@ -107,7 +107,7 @@ func TestPlayerBarResizeKeepsControlsVisible(t *testing.T) {
 						for _, label := range visible {
 							r, ok := tt.Find(label)
 							ref := wide[label]
-							if !ok || r.W < ref.W-0.01 || r.H < ref.H-0.01 || r.X < sidebarWidth+20 || r.X+r.W > float32(width)-20+0.01 {
+							if !ok || r.W < ref.W-0.01 || r.H < ref.H-0.01 || r.X < 20-0.01 || r.X+r.W > float32(width)-20+0.01 {
 								t.Fatalf("width %d: %q clipped or outside the player bar: %v, wide %v", width, label, r, ref)
 							}
 							for j, other := range bounds {

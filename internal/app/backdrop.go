@@ -281,16 +281,19 @@ func (bd *backdropCache) step(now time.Time, playing bool, lv [player.Bands]floa
 	return bd.speed > 0 || bd.level.group(0, 6) > 0.004
 }
 
-// drawBackdrop paints the still backdrop of pal in r.
+// drawBackdrop paints the still backdrop of pal in r: Hazy-style blurred
+// album art over a deep tinted canvas, with a soft vignette toward the foot.
 func drawBackdrop(p *ui.Painter, r ui.Rect, art *artwork, pal coverPalette) {
 	drawFog(p, r, pal, 0, 0, true)
 	if art != nil && art.backdrop != nil {
-		// The cover, blurred, as a faint wash of its own colors.
-		p.ImageRegion(art.backdrop, ui.Rect{W: 48, H: 48}, coverRect(r, 48, 48), ui.ImageOptions{Tint: white.Alpha(0.1)})
+		// Prominent Hazy-style blurred cover wash over the deep tinted base.
+		p.ImageRegion(art.backdrop, ui.Rect{W: backdropArtSize, H: backdropArtSize}, coverRect(r, backdropArtSize, backdropArtSize), ui.ImageOptions{Tint: white.Alpha(0.46)})
 	}
-	// Darker toward the foot, under the controls.
+	// Darker toward the foot, under the controls, and subtly at the top.
 	p.FillGradient(r, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-		{Color: ui.RGBA(0, 0, 0, 0), At: 0.55}, {Color: ui.RGBA(0, 0, 0, 0.18), At: 1},
+		{Color: ui.RGBA(10, 10, 10, 0.22), At: 0},
+		{Color: ui.RGBA(10, 10, 10, 0.12), At: 0.45},
+		{Color: ui.RGBA(10, 10, 10, 0.42), At: 1},
 	}}, 0)
 }
 

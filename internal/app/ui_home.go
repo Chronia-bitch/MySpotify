@@ -90,9 +90,9 @@ func (a *app) homeWash(c *ui.Context, page ui.Element, top float32) {
 		return
 	}
 	tint := page.AnimateColor("tint", a.homeTint, ui.Animation{Duration: 600 * time.Millisecond})
-	strength := float32(0.2)
+	strength := float32(0.14)
 	if a.pal.dark {
-		strength = 0.42
+		strength = 0.20
 	}
 	strength *= max(0, 1-a.pageScroll.Y/400)
 	_, h := c.Size()
@@ -102,22 +102,25 @@ func (a *app) homeWash(c *ui.Context, page ui.Element, top float32) {
 	}})
 }
 
-// homeChips narrow the home page to music or podcasts, as Spotify's: the
-// chip chosen again goes back to all of it.
+// homeChips narrow the home page to music or podcasts, styled after Hazy's
+// translucent accent chips: the chip chosen again goes back to all of it.
 func (a *app) homeChips(c *ui.Context) {
 	p := a.pal
 	ui.Row(c).Gap(8).Margin(0, 0, 22, 0).Children(func() {
 		for _, f := range homeFacets {
 			on := a.homeFacet == f.id
 			b := ui.ButtonBase(c.Key(f.label)).Height(32).PaddingX(14).Radius(999).Center().FocusRing(false).Label(l10n.T(f.label))
-			bg, fg := p.text.Alpha(0.07), p.text
+			bg, fg, border := p.panelDark, p.text, p.hairline
 			switch {
 			case on:
-				bg, fg = p.text, p.bg
+				bg, fg, border = p.accent.Alpha(0.50), white, p.accent.Alpha(0.45)
+				if !p.dark {
+					bg, fg = p.accent, white
+				}
 			case b.Hovered():
-				bg = p.text.Alpha(0.13)
+				bg = p.accent.Alpha(0.28)
 			}
-			b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond}))
+			b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond})).Border(1, border)
 			b.Children(func() {
 				ui.Text(c, l10n.T(f.label)).FontSize(13).FontWeight(500).TextColor(fg).SingleLine()
 			})
@@ -215,11 +218,11 @@ func (a *app) shortcutColumns(c *ui.Context) int {
 // cover's color, once loaded, and whether the pointer is on it.
 func (a *app) shortcutTile(c *ui.Context, it *spotify.HomeItem) (ui.Color, bool) {
 	name := itemName(it)
-	b := ui.ButtonBase(c).Height(56).Radius(6).Gap(12).Padding(0, 10, 0, 0).AlignItems(ui.Center).FocusRing(false).Label(name)
+	b := ui.ButtonBase(c).Height(56).Radius(8).Gap(12).Padding(0, 10, 0, 0).AlignItems(ui.Center).FocusRing(false).Label(name).Border(1, a.pal.hairline)
 	hovered := b.Hovered()
-	bg := a.pal.text.Alpha(0.06)
+	bg := a.pal.panelDark
 	if hovered {
-		bg = a.pal.text.Alpha(0.12)
+		bg = a.pal.press
 	}
 	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond}))
 	var tint ui.Color
@@ -384,12 +387,12 @@ func (a *app) homeCard(c *ui.Context, it *spotify.HomeItem) {
 	name := itemName(it)
 	// Justify(Start) resets ButtonBase's centering, which in a grid pushes
 	// the cover down beside a taller card.
-	card := ui.ButtonBase(c).Column().Gap(4).Padding(12).Radius(8).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(name)
+	card := ui.ButtonBase(c).Column().Gap(4).Padding(12).Radius(10).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(name)
 	hovered := card.Hovered()
 	ours, playing := a.itemPlayback(it)
-	bg := p.text.Alpha(0)
+	bg := p.panelDark.Alpha(0)
 	if hovered {
-		bg = p.text.Alpha(0.06)
+		bg = p.panelDark
 	}
 	card.Background(card.AnimateColor("bg", bg, ui.Animation{Duration: 160 * time.Millisecond}))
 	card.Children(func() {

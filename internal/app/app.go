@@ -204,6 +204,8 @@ type app struct {
 	npScrub               scrubState
 	backdropCache         backdropCache // the backdrop of Now Playing, as last painted
 	npArt                 *artwork      // the cover whose colors Now Playing shows
+	hazyBackdropCache     hazyBackdropCache
+	hazyArt               *artwork // the last loaded cover for Hazy's full-window backdrop
 	npCoverState          coverState    // the cover of Now Playing, as it is tilted and flicked
 	sig                   playerSig
 	dockSig               string           // what the Dock's menu was last set for
@@ -481,7 +483,7 @@ func Run() error {
 			// apps with a sidebar place them.
 			TrafficLightPosition: &mygo.Point{X: 20, Y: 20},
 			Vibrancy:             sidebarVibrancy(),
-			BackgroundColor:      "light-dark(#ffffff, #141416)",
+			BackgroundColor:      "light-dark(#eef1f5, #0a0a0a)",
 			Content:              ui.View(a.view),
 		})
 		// Music videos play in a web view of the window, which Now Playing

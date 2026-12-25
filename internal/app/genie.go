@@ -17,9 +17,9 @@ const (
 	genieCoverRise = (playerBarHeight + genieCoverSize) / 2
 )
 
-// genieCoverLeft is where the cover starts in a window w wide: 20 from the
-// left of the page, whose border takes 1.
-func genieCoverLeft(w float32) float32 { return sideWidth(w) + 1 + 20 }
+// genieCoverLeft is where the cover starts in the full-width player bar:
+// 20 from the left edge of the window.
+func genieCoverLeft(float32) float32 { return 20 }
 
 // genieOnCPU warps where no GPU draws too, for tests: a shader over the whole
 // window costs too much on the CPU otherwise.

@@ -206,7 +206,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 					a.likeButton(c.Key("like"), tr, 22, white.Alpha(0.7))
 					a.nowPlayingSongMenu(c.Key("more"), tr, 22, white.Alpha(0.7), tint).Margin(0, -8, 0, 0)
 				})
-				a.scrubber(c.Key("np-scrub"), &a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 16, accent.Mix(white, 0.35))
+				a.scrubber(c.Key("np-scrub"), &a.npScrub, white.Alpha(0.18), a.pal.accent, 16, a.pal.accent)
 				ui.Row(c).Children(func() {
 					ui.Text(c, clock(pl.Position())).FontSize(11).FontFeatures("tnum").TextColor(white.Alpha(0.5))
 					ui.Spacer(c)
@@ -224,7 +224,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 					if a.connect != nil {
 						sliderW = min(180, max(100, side-88))
 					}
-					a.volumeSlider(c, white.Alpha(0.7), white.Alpha(0.18), sliderW)
+					a.volumeSlider(c, a.pal.accent, white.Alpha(0.18), sliderW)
 					if a.connect != nil {
 						a.nowPlayingConnectButton(c, tint)
 					}
@@ -291,7 +291,7 @@ func (a *app) paneTabs(c *ui.Context) {
 func (a *app) stageBar(c *ui.Context, tr *spotify.Track, art *artwork, tint, accent ui.Color) {
 	pl := a.pl
 	ui.Column(c).Padding(0, 48, 28, 48).Gap(10).Children(func() {
-		a.scrubber(c.Key("stage-scrub"), &a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 14, accent.Mix(white, 0.35))
+		a.scrubber(c.Key("stage-scrub"), &a.npScrub, white.Alpha(0.18), a.pal.accent, 14, a.pal.accent)
 		ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Gap(12).AlignItems(ui.Center).Children(func() {
 				if bmp := bitmap(art); bmp != nil {

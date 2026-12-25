@@ -13,11 +13,15 @@ import (
 	"vinyl/internal/spotify"
 )
 
-// palette holds the app's colors, for the light and the dark appearance.
+// palette holds the app's colors, styled after the Hazy translucent theme
+// for dark and light appearances.
 type palette struct {
 	dark      bool
-	bg        ui.Color // the content's background
-	sidebar   ui.Color // under the sidebar where no material shows
+	bg        ui.Color // base canvas color behind the blurred backdrop
+	sidebar   ui.Color // translucent floating sidebar glass
+	panel     ui.Color // translucent floating main content glass
+	panelDark ui.Color // deeper translucent glass for chips, cards, inputs
+	surface   ui.Color // high-opacity glass for popovers and modal dialogs
 	text      ui.Color
 	muted     ui.Color
 	faint     ui.Color
@@ -33,31 +37,37 @@ func paletteFor(t *ui.Theme) palette {
 	if t.Dark {
 		return palette{
 			dark:      true,
-			bg:        ui.Hex("#141416"),
-			sidebar:   ui.Hex("#1c1c1f"),
-			text:      ui.Hex("#f5f5f7"),
-			muted:     ui.RGBA(235, 235, 245, 0.56),
-			faint:     ui.RGBA(235, 235, 245, 0.3),
-			hairline:  ui.RGBA(255, 255, 255, 0.07),
-			hover:     ui.RGBA(255, 255, 255, 0.06),
-			press:     ui.RGBA(255, 255, 255, 0.1),
-			accent:    ui.Oklch(0.66, 0.2, 22),
-			onAccent:  ui.Hex("#ffffff"),
-			cardShade: ui.RGBA(0, 0, 0, 0.45),
+			bg:        ui.Hex("#0a0a0a"),
+			sidebar:   ui.RGBA(0, 0, 0, 0.34),
+			panel:     ui.RGBA(0, 0, 0, 0.30),
+			panelDark: ui.RGBA(0, 0, 0, 0.44),
+			surface:   ui.RGBA(18, 18, 22, 0.92),
+			text:      ui.Hex("#ffffff"),
+			muted:     ui.RGBA(240, 240, 240, 0.68),
+			faint:     ui.RGBA(240, 240, 240, 0.42),
+			hairline:  ui.RGBA(255, 255, 255, 0.08),
+			hover:     ui.RGBA(255, 255, 255, 0.08),
+			press:     ui.RGBA(255, 255, 255, 0.14),
+			accent:    ui.Hex("#30bf63"),
+			onAccent:  ui.Hex("#0a0a0a"),
+			cardShade: ui.RGBA(0, 0, 0, 0.48),
 		}
 	}
 	return palette{
-		bg:        ui.Hex("#ffffff"),
-		sidebar:   ui.Hex("#f4f4f6"),
-		text:      ui.Hex("#1d1d1f"),
-		muted:     ui.RGBA(60, 60, 67, 0.62),
-		faint:     ui.RGBA(60, 60, 67, 0.32),
-		hairline:  ui.RGBA(0, 0, 0, 0.07),
-		hover:     ui.RGBA(0, 0, 0, 0.04),
-		press:     ui.RGBA(0, 0, 0, 0.08),
-		accent:    ui.Oklch(0.6, 0.21, 24),
+		bg:        ui.Hex("#eef1f5"),
+		sidebar:   ui.RGBA(255, 255, 255, 0.58),
+		panel:     ui.RGBA(255, 255, 255, 0.54),
+		panelDark: ui.RGBA(255, 255, 255, 0.72),
+		surface:   ui.RGBA(248, 249, 252, 0.94),
+		text:      ui.Hex("#141518"),
+		muted:     ui.RGBA(28, 30, 36, 0.66),
+		faint:     ui.RGBA(28, 30, 36, 0.40),
+		hairline:  ui.RGBA(0, 0, 0, 0.09),
+		hover:     ui.RGBA(0, 0, 0, 0.05),
+		press:     ui.RGBA(0, 0, 0, 0.10),
+		accent:    ui.Hex("#24a853"),
 		onAccent:  ui.Hex("#ffffff"),
-		cardShade: ui.RGBA(0, 0, 0, 0.16),
+		cardShade: ui.RGBA(0, 0, 0, 0.18),
 	}
 }
 

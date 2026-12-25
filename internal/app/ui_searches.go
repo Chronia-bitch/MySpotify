@@ -57,7 +57,7 @@ func (a *app) searchField(c *ui.Context) {
 		if len(a.searches) == 0 || cb.Filtering() && a.query != "" {
 			return
 		}
-		panel.Padding(4).Radius(9).Background(p.bg).
+		panel.Padding(4).Radius(9).Background(p.surface).
 			Border(1, p.hairline).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.18))
 		item := func(value, label string, icon *ui.SVG) {
 			row := cb.Item(value).Row().Height(30).PaddingX(8).Gap(8).Radius(6).AlignItems(ui.Center)

@@ -121,7 +121,7 @@ func (a *app) presetSelect(c *ui.Context, chosen *string, labels []string) bool 
 		ui.Icon(c, iconDown).Size(14, 14).Shrink(0)
 	})
 	sel.Popup(func(panel ui.Element) {
-		panel.Margin(4, 0, 0, 0).Padding(4).Radius(10).Background(p.bg).Border(1, p.hairline).
+		panel.Margin(4, 0, 0, 0).Padding(4).Radius(10).Background(p.surface).Border(1, p.hairline).
 			Shadow(0, 6, 20, 0, ui.RGBA(0, 0, 0, 0.25))
 		ui.Scroll(c.Key("eq-presets")).MaxHeight(8 * 32).Children(func() {
 			for _, l := range labels {
