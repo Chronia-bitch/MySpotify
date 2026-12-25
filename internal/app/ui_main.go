@@ -102,6 +102,9 @@ func (a *app) view(c *ui.Context) {
 								}})
 						}
 					})
+					if a.showRightPanel(w) {
+						a.rightPanel(c)
+					}
 				})
 				a.playerBar(c)
 			})

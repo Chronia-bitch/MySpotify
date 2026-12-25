@@ -474,6 +474,9 @@ func (a *app) playerBar(c *ui.Context) {
 		controls += 32 + 4
 	}
 	w, _ := c.Size()
+	if tr != nil && w >= rightPanelMinWidth {
+		controls += 32 + 4
+	}
 	room := w - 2*20 - 2*20 - 150 - 300 - controls
 	mv := tr != nil && pl.HasVideo() && room >= 32+4
 	videoSpace := float32(0)
@@ -559,6 +562,15 @@ func (a *app) playerBar(c *ui.Context) {
 			}
 			if iconButton(c.Key("queue"), iconQueue, 16, p.muted, l10n.T("播放队列")).Clicked() && tr != nil {
 				a.nowPlaying, a.npPane = true, paneQueue
+			}
+			if tr != nil && w >= rightPanelMinWidth {
+				rpColor := p.muted
+				if !a.rightPanelHidden {
+					rpColor = p.accent
+				}
+				if iconButton(c.Key("right-panel-toggle"), iconRightPanel, 16, rpColor, l10n.T("正在播放")).Clicked() {
+					a.rightPanelHidden = !a.rightPanelHidden
+				}
 			}
 			a.connectButton(c)
 			a.volumeButton(c, p.text.Alpha(0.75))

@@ -184,11 +184,15 @@ type app struct {
 	npFrom      float32   // how far into the cover it was then (genieAmount)
 	npPane      int       // paneLyrics, paneQueue or paneStage
 	npPaneTop   float32   // how far the cover beside the pane starts below its top
-	lyricScroll ui.ScrollState
-	lyricGlide  lyricGlide
-	lyricAt     int
-	lyricTrack  string
-	lyricRows   lyricRows
+	lyricScroll      ui.ScrollState
+	lyricGlide       lyricGlide
+	lyricAt          int
+	lyricTrack       string
+	lyricRows        lyricRows
+	rightPanelHidden bool
+	rightLyricScroll ui.ScrollState
+	rightLyricAt     int
+	rightLyricTrack  string
 	queueList   ui.ListState
 	queueAt     int // the row of the queue pane last scrolled to, -1 while it is hidden
 

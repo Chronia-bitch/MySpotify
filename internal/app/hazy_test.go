@@ -83,6 +83,46 @@ func TestHazyBackdropFadeEnds(t *testing.T) {
 	}
 }
 
+// Clicking the right panel's close button hides it, the player bar toggle
+// brings it back, and clicking a synced lyric line in the right panel seeks.
+func TestRightPanelToggleAndLyricSeek(t *testing.T) {
+	testLanguage(t, "en")
+	a := newTestApp()
+	a.settings = defaultSettings()
+	tr := spotify.Track{ID: "t1", Name: "KICK BACK", Artists: []spotify.Artist{{Name: "Kenshi Yonezu"}}, Album: spotify.Album{Name: "LOST CORNER"}, Duration: 193000}
+	a.pl.Cue([]spotify.Track{tr})
+	a.pl.Hold(10 * time.Second)
+	a.pl.SetLyrics(lyrics.Build("[00:10.00]doryoku mirai a beautiful star\n[00:45.00]randori kyo wa gara aki de rakkidei\n", "", ""))
+
+	tt := ui.NewTester(a.view, 1280, 760)
+	tt.SetDark(true)
+	tt.Frame()
+	if !tt.HasText("doryoku mirai a beautiful star") {
+		t.Fatal("right panel lyrics not shown")
+	}
+	if err := tt.Click("randori kyo wa gara aki de rakkidei"); err != nil {
+		t.Fatalf("could not click lyric line in right panel: %v", err)
+	}
+	tt.Frame()
+	if got := a.pl.Position(); got < 44*time.Second || got > 46*time.Second {
+		t.Fatalf("clicking lyric line sought to %v, want ~45s", got)
+	}
+	if err := tt.Click("Close"); err != nil {
+		t.Fatalf("could not close right panel: %v", err)
+	}
+	tt.Frame()
+	if !a.rightPanelHidden || tt.HasText("doryoku mirai a beautiful star") {
+		t.Fatal("right panel stayed open after clicking Close")
+	}
+	if err := tt.Click("Now Playing"); err != nil {
+		t.Fatalf("could not reopen right panel from player bar: %v", err)
+	}
+	tt.Frame()
+	if a.rightPanelHidden || !tt.HasText("doryoku mirai a beautiful star") {
+		t.Fatal("right panel did not reopen from player bar toggle")
+	}
+}
+
 // With NM_FRAMES set, saves dark Hazy screenshots of Home, Playlist, Now
 // Playing, and Settings for visual inspection.
 func TestHazyFrames(t *testing.T) {
