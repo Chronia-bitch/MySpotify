@@ -570,7 +570,7 @@ func (a *app) playMVContext(from spotify.HomeItem, contextURI string, tracks []s
 }
 
 func trackContextURI(tr *spotify.Track) string {
-	if tr == nil || tr.ID == "" {
+	if tr == nil || tr.ID == "" || tr.IsSoundCloud() {
 		return ""
 	}
 	return tr.URI()

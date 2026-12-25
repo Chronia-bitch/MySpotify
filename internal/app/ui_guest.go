@@ -1,6 +1,8 @@
 package app
 
 import (
+	"slices"
+
 	"vinyl/internal/l10n"
 	"vinyl/internal/spotify"
 )
@@ -20,7 +22,8 @@ func (a *app) playQueue(tracks []spotify.Track, start int) bool {
 
 // playContext plays tracks from start, sending contextURI to Connect when non-empty.
 func (a *app) playContext(contextURI string, tracks []spotify.Track, start int) bool {
-	if !a.canPlay() {
+	scOnly := len(tracks) > 0 && !slices.ContainsFunc(tracks, func(t spotify.Track) bool { return !t.IsSoundCloud() })
+	if !scOnly && !a.canPlay() {
 		return false
 	}
 	a.playSource = playSource{}

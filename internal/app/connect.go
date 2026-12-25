@@ -877,10 +877,36 @@ func (a *app) sendPlayback(s *connectState, target string, gen uint64, value any
 	}
 }
 
+// queueHasSoundCloud reports whether any track in tracks is from SoundCloud.
+func queueHasSoundCloud(tracks []spotify.Track) bool {
+	return slices.ContainsFunc(tracks, func(t spotify.Track) bool { return t.IsSoundCloud() })
+}
+
 func (a *app) connectControl(action string, value any) bool {
 	state := a.connect
 	if state == nil || state.applying || state.lost {
 		return false
+	}
+	// SoundCloud tracks and local mixed playlists cannot be controlled through
+	// Spotify Connect; handle them locally and detach from any Connect state.
+	switch action {
+	case "play":
+		req := value.(player.QueueRequest)
+		if strings.HasPrefix(req.ContextURI, "soundcloud:") || isLocalPlaylist(req.ContextURI) || queueHasSoundCloud(req.Tracks) {
+			state.ref = nil
+			return false
+		}
+	case "queue":
+		if tr, ok := value.(spotify.Track); ok && tr.IsSoundCloud() {
+			if !a.isRemote() {
+				state.ref = nil
+			}
+			return false
+		}
+	default:
+		if !a.isRemote() && (a.pl.Current() != nil && a.pl.Current().IsSoundCloud() || queueHasSoundCloud(a.pl.Queue())) {
+			return false
+		}
 	}
 	if !state.observer || !state.receiver {
 		if a.isRemote() || state.ref != nil {

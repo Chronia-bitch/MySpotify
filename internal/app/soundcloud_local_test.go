@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"vinyl/internal/player"
 	"vinyl/internal/spotify"
 )
 
@@ -97,6 +98,34 @@ func TestSoundCloudSearchTabAndPlay(t *testing.T) {
 	cur := a.pl.Current()
 	if cur == nil || !cur.IsSoundCloud() || cur.ID != "sc:555111" {
 		t.Fatalf("expected SoundCloud track playing, got %+v", cur)
+	}
+}
+
+// Playing, pausing, seeking, and queueing SoundCloud tracks bypass Spotify
+// Connect so Spotify never rejects non-Spotify URIs with HTTP 400.
+func TestSoundCloudBypassesSpotifyConnect(t *testing.T) {
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.connect = &connectState{
+		client:   &spotify.Connect{ID: "local-dev"},
+		observer: true,
+		receiver: true,
+	}
+	a.pl.Control = a.connectControl
+
+	scTrack := spotify.Track{ID: "sc:777", Name: "Unreleased Demo", Artists: []spotify.Artist{{Name: "artist"}}, Duration: 180000}
+	if a.connectControl("play", player.QueueRequest{Tracks: []spotify.Track{scTrack}, Start: 0}) {
+		t.Fatal("connectControl intercepted SoundCloud play instead of letting it play locally")
+	}
+	a.pl.Cue([]spotify.Track{scTrack})
+	if a.connectControl("toggle", nil) {
+		t.Fatal("connectControl intercepted toggle while playing a SoundCloud track")
+	}
+	if a.connectControl("seek", 10*time.Second) {
+		t.Fatal("connectControl intercepted seek while playing a SoundCloud track")
+	}
+	if a.connectControl("queue", scTrack) {
+		t.Fatal("connectControl intercepted queueing a SoundCloud track")
 	}
 }
 
