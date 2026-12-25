@@ -17,6 +17,7 @@ import (
 
 	"vinyl/internal/player"
 	"vinyl/internal/qtweb"
+	"vinyl/internal/soundcloud"
 	"vinyl/internal/spotify"
 )
 
@@ -80,6 +81,8 @@ type app struct {
 
 	profile                             *spotify.Profile
 	mine, saved                         []spotify.Playlist   // the listener's playlists: made, and saved
+	localPlaylists                      []spotify.Playlist   // local mixed playlists (Spotify + SoundCloud)
+	localPlaylistsFile                  string               // where local playlists are kept on disk; "" in tests
 	followed                            []spotify.ArtistCard // the artists the listener follows
 	next                                *route               // the page to open once the frame is built (goTo)
 	nextSearch                          string               // a search to run once the frame is built, as goTo opens a page
@@ -153,10 +156,14 @@ type app struct {
 	pageScroll ui.ScrollState
 	navScroll  ui.ScrollState
 
-	query     string
-	searched  string
-	results   []spotify.Track
-	found     []spotify.ArtistCard // the artists matching the search
+	query        string
+	searched     string
+	results      []spotify.Track
+	scResults    []spotify.Track // SoundCloud tracks matching the search
+	scSearching  bool
+	scSearchErr  string
+	searchSource int // 0: All, 1: Spotify, 2: SoundCloud
+	found        []spotify.ArtistCard // the artists matching the search
 	songsOpen bool                 // the search lists all its songs, not the first few
 	searching bool
 	searchErr string
@@ -408,6 +415,8 @@ func Run() error {
 		spotify.OpsFile = filepath.Join(dir, "queries.json")
 		spotify.LoadOps()
 		spotify.ClientTokenFile = filepath.Join(dir, "client-token")
+		soundcloud.ClientIDFile = filepath.Join(dir, "soundcloud-client-id")
+		soundcloud.LoadClientID()
 	}
 	log.Printf("start, pid %d", os.Getpid())
 	// MyGo's updater asks GitHub with http.DefaultClient: through the
@@ -509,6 +518,8 @@ func Run() error {
 		if dir, err := mygo.App.Path(mygo.PathUserData); err == nil && shotHook == nil {
 			a.homeFile = filepath.Join(dir, "home.json")
 			a.playsFile = filepath.Join(dir, "plays.jsonl")
+			a.localPlaylistsFile = filepath.Join(dir, "local-playlists.json")
+			a.loadLocalPlaylists()
 			a.restoreHome()
 			a.redraw()
 		}

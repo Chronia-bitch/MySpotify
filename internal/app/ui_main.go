@@ -11,6 +11,7 @@ import (
 
 	"vinyl/internal/l10n"
 	"vinyl/internal/shazam"
+	"vinyl/internal/soundcloud"
 	"vinyl/internal/spotify"
 )
 
@@ -339,6 +340,7 @@ func (a *app) sidebar(c *ui.Context) {
 				a.navItem(c, iconListen, l10n.T("听歌识曲"), route{page: pageListen})
 			}
 			a.myPlaylists(c, l10n.T("我的歌单"), a.mine, true)
+			a.localPlaylistSection(c)
 			a.myPlaylists(c, l10n.T("我的收藏"), a.saved, false)
 			a.followedArtists(c)
 		})
@@ -724,10 +726,54 @@ func (a *app) search(q string) {
 	startSearch(a, q)
 }
 
+// SoundCloud search and URL resolution; tests replace them.
+var (
+	searchSoundCloud     = soundcloud.SearchTracks
+	resolveSoundCloudURL = soundcloud.ResolveURL
+)
+
 // runSearch loads the results of q, wherever the listener is.
 func (a *app) runSearch(q string) {
 	a.searched, a.searching, a.searchErr, a.results, a.found, a.songsOpen = q, true, "", nil, nil, false
+	a.scResults, a.scSearching, a.scSearchErr, a.searchSource = nil, true, "", 0
 	a.foundAlbums, a.foundLists, a.foundShows = nil, nil, nil
+	if soundcloud.IsURL(q) {
+		a.searching = false
+		a.searchSource = 2
+		go func() {
+			tracks, pl, err := resolveSoundCloudURL(q)
+			a.post(func() {
+				if q != a.searched {
+					return
+				}
+				a.scSearching = false
+				if err != nil {
+					a.scSearchErr = l10n.T("搜索失败，请稍后再试")
+					return
+				}
+				if pl != nil {
+					a.playlists[pl.ID] = pl
+					a.open(route{page: pagePlaylist, playlist: pl.ID})
+					return
+				}
+				a.scResults = tracks
+			})
+		}()
+		return
+	}
+	go func() {
+		scTracks, scErr := searchSoundCloud(q, 25)
+		a.post(func() {
+			if q != a.searched {
+				return
+			}
+			a.scSearching = false
+			a.scResults = scTracks
+			if scErr != nil {
+				a.scSearchErr = l10n.T("搜索失败，请稍后再试")
+			}
+		})
+	}()
 	go func() {
 		var found []spotify.ArtistCard
 		var albums, lists, shows []spotify.Playlist

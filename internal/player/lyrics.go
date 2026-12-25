@@ -17,6 +17,11 @@ func trackLyrics(track spotify.Track) []lyrics.Line {
 	if track.Episode {
 		return episodeLyrics(track, transcriptOf)
 	}
+	if track.IsSoundCloud() {
+		synced, plain, _ := firstTimed(track, spotify.NetEaseLyrics, spotify.LRCLyrics, spotify.LRCSearch)
+		lines := lyrics.Build(synced, "", plain)
+		return localize(track, lines, spotify.NetEaseTranslation)
+	}
 	lines := findLyrics(track, spotify.Lyrics, func(t spotify.Track) (string, string, error) {
 		return lookupByNames(t, spotify.Decorate, func(t spotify.Track) (string, string, error) {
 			return firstTimed(t, spotify.NetEaseLyrics, spotify.LRCLyrics, spotify.LRCSearch)

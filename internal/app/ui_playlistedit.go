@@ -31,6 +31,7 @@ type nameDialog struct {
 	name   string
 	rename string          // the playlist renamed, or "" to make one
 	add    []spotify.Track // the songs to add to the playlist made, if any
+	local  bool            // true to create a local mixed playlist
 	busy   bool            // Spotify is making the playlist
 }
 
@@ -47,6 +48,11 @@ func (a *app) editable(id string) *spotify.Playlist {
 	for i := range a.mine {
 		if a.mine[i].ID == id && !a.mine[i].Liked() {
 			return &a.mine[i]
+		}
+	}
+	for i := range a.localPlaylists {
+		if a.localPlaylists[i].ID == id {
+			return &a.localPlaylists[i]
 		}
 	}
 	return nil
@@ -85,7 +91,7 @@ func (a *app) startRename(pl *spotify.Playlist) {
 func (a *app) submitName() {
 	d := &a.naming
 	name := strings.TrimSpace(d.name)
-	if name == "" || d.busy || a.profile == nil {
+	if name == "" || d.busy {
 		return
 	}
 	if d.rename != "" {
@@ -93,6 +99,14 @@ func (a *app) submitName() {
 		d.open = false
 		pl := a.editable(id)
 		if pl == nil || pl.Name == name {
+			return
+		}
+		if isLocalPlaylist(id) {
+			a.setPlaylistName(id, name)
+			a.saveLocalPlaylists()
+			return
+		}
+		if a.profile == nil {
 			return
 		}
 		old := pl.Name
@@ -106,6 +120,15 @@ func (a *app) submitName() {
 				}
 			})
 		}()
+		return
+	}
+	if d.local {
+		add := d.add
+		d.open = false
+		a.createLocalPlaylist(name, add)
+		return
+	}
+	if a.profile == nil {
 		return
 	}
 	d.busy = true
@@ -146,6 +169,10 @@ func (a *app) confirmDelete(pl *spotify.Playlist) {
 func (a *app) deleteChosen() {
 	id := a.deleting.id
 	a.deleting.open = false
+	if isLocalPlaylist(id) {
+		a.deleteLocalPlaylist(id)
+		return
+	}
 	i := slices.IndexFunc(a.mine, func(pl spotify.Playlist) bool { return pl.ID == id })
 	if i < 0 || a.mine[i].Liked() || a.profile == nil {
 		return
@@ -190,6 +217,10 @@ func (a *app) setPlaylistName(id, name string) {
 // how it went. Spotify would list a song twice: one there already, or
 // chosen twice, is not added again.
 func (a *app) addTo(pid string, songs []spotify.Track) {
+	if isLocalPlaylist(pid) {
+		a.addToLocal(pid, songs)
+		return
+	}
 	var there []spotify.Track
 	if pl := a.playlists[pid]; pl != nil {
 		there = pl.Tracks
@@ -221,6 +252,10 @@ func (a *app) addTo(pid string, songs []spotify.Track) {
 // once in the app and then with Spotify, which may refuse: they come back
 // then. A toast offers to put them back where they were (#73).
 func (a *app) removeFrom(pid string, songs []spotify.Track) {
+	if isLocalPlaylist(pid) {
+		a.removeFromLocal(pid, songs)
+		return
+	}
 	uids := make([]string, len(songs))
 	for i, tr := range songs {
 		uids[i] = tr.UID
@@ -345,6 +380,10 @@ func (a *app) putBack(pid string, holes []hole, removed <-chan bool) {
 // those of the list that shows the playlist, its header the first, and to the
 // row they go before, as ListState.Reorder says.
 func (a *app) moveTracks(pid string, rows []int, to int) {
+	if isLocalPlaylist(pid) {
+		a.moveLocalTracks(pid, rows, to)
+		return
+	}
 	pl := a.playlists[pid]
 	if pl == nil {
 		return
@@ -410,24 +449,46 @@ func (a *app) playlistItems(m *ui.Menu, songs []spotify.Track, pid string) {
 
 func (a *app) buildPlaylistItems(b menuBuilder, songs []spotify.Track, pid string) {
 	// Episodes go in no playlist of Vinyl's: it lists their songs only.
-	if a.profile == nil || slices.ContainsFunc(songs, func(t spotify.Track) bool { return t.Episode }) {
+	if slices.ContainsFunc(songs, func(t spotify.Track) bool { return t.Episode }) {
 		return
 	}
+	hasSC := slices.ContainsFunc(songs, func(t spotify.Track) bool { return t.IsSoundCloud() })
+	canSpotify := a.profile != nil && !hasSC
 	b.separator()
 	b.submenu(l10n.T("添加到歌单"), func(b menuBuilder) {
-		if b.item(l10n.T("新建歌单…")) {
-			a.newPlaylist(songs)
-		}
-		var to []*spotify.Playlist
-		for i := range a.mine {
-			if pl := &a.mine[i]; !pl.Liked() && pl.ID != pid {
-				to = append(to, pl)
+		if canSpotify {
+			if b.item(l10n.T("新建歌单…")) {
+				a.newPlaylist(songs)
 			}
-		}
-		if len(to) > 0 {
+			var to []*spotify.Playlist
+			for i := range a.mine {
+				if pl := &a.mine[i]; !pl.Liked() && pl.ID != pid {
+					to = append(to, pl)
+				}
+			}
+			if len(to) > 0 {
+				b.separator()
+			}
+			for _, pl := range to {
+				if b.item(pl.Name) {
+					a.addTo(pl.ID, songs)
+				}
+			}
 			b.separator()
 		}
-		for _, pl := range to {
+		if b.item(l10n.T("新建本地歌单…")) {
+			a.newLocalPlaylist(songs)
+		}
+		var locals []*spotify.Playlist
+		for i := range a.localPlaylists {
+			if pl := &a.localPlaylists[i]; pl.ID != pid {
+				locals = append(locals, pl)
+			}
+		}
+		if len(locals) > 0 {
+			b.separator()
+		}
+		for _, pl := range locals {
 			if b.item(pl.Name) {
 				a.addTo(pl.ID, songs)
 			}
@@ -450,6 +511,9 @@ func (a *app) playlistNameDialog(c *ui.Context) {
 			Background(p.surface).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
 		title, action := l10n.T("新建歌单"), l10n.T("创建")
+		if d.local && d.rename == "" {
+			title = l10n.T("新建本地歌单")
+		}
 		if d.rename != "" {
 			title, action = l10n.T("重命名歌单"), l10n.T("保存")
 		}

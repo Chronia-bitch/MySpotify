@@ -158,7 +158,7 @@ func (a *app) buildSongItems(b menuBuilder, tr *spotify.Track, pid string) {
 				a.toast = l10n.T("已添加到待播清单")
 			}
 		}
-		if !tr.Episode && b.item(l10n.T("开启电台")) {
+		if !tr.Episode && !tr.IsSoundCloud() && b.item(l10n.T("开启电台")) {
 			a.startRadio(tr.URI(), tr.Name)
 		}
 		b.separator()
@@ -186,23 +186,25 @@ func (a *app) buildSongItems(b menuBuilder, tr *spotify.Track, pid string) {
 		}
 	}
 	b.separator()
-	if here := (route{page: pageTrack, track: tr.ID}); !tr.Episode && a.route != here && b.item(l10n.T("查看歌曲")) {
-		a.goTo(here)
-	}
-	if !tr.Episode && tr.ID != "" && b.item(l10n.T("查看制作人员")) {
-		a.showCredits(tr)
-	}
-	for _, ar := range tr.Artists {
-		if ar.ID != "" && b.item(l10n.T("查看歌手：")+ar.Name) {
-			a.openArtist(ar.ID)
+	if !tr.IsSoundCloud() {
+		if here := (route{page: pageTrack, track: tr.ID}); !tr.Episode && a.route != here && b.item(l10n.T("查看歌曲")) {
+			a.goTo(here)
 		}
-	}
-	album := l10n.T("查看专辑：")
-	if tr.Episode {
-		album = l10n.T("查看播客：")
-	}
-	if tr.Album.ID != "" && a.route != (route{page: pagePlaylist, playlist: tr.Album.ID}) && b.item(album+tr.Album.Name) {
-		a.goTo(route{page: pagePlaylist, playlist: tr.Album.ID})
+		if !tr.Episode && tr.ID != "" && b.item(l10n.T("查看制作人员")) {
+			a.showCredits(tr)
+		}
+		for _, ar := range tr.Artists {
+			if ar.ID != "" && b.item(l10n.T("查看歌手：")+ar.Name) {
+				a.openArtist(ar.ID)
+			}
+		}
+		album := l10n.T("查看专辑：")
+		if tr.Episode {
+			album = l10n.T("查看播客：")
+		}
+		if tr.Album.ID != "" && a.route != (route{page: pagePlaylist, playlist: tr.Album.ID}) && b.item(album+tr.Album.Name) {
+			a.goTo(route{page: pagePlaylist, playlist: tr.Album.ID})
+		}
 	}
 	a.buildPlaylistItems(b, []spotify.Track{*tr}, pid)
 }

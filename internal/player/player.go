@@ -17,6 +17,7 @@ import (
 
 	"vinyl/internal/l10n"
 	"vinyl/internal/lyrics"
+	"vinyl/internal/soundcloud"
 	"vinyl/internal/spotify"
 )
 
@@ -1866,7 +1867,12 @@ var errNoWeb = errors.New("no web player to play in")
 // resolve finds where a track's audio is, and resolveVideo its music
 // video; tests swap them.
 var (
-	resolve      = spotify.ResolveMedia
+	resolve = func(uri string) (*spotify.Media, error) {
+		if strings.HasPrefix(uri, "soundcloud:") {
+			return soundcloud.ResolveMedia(uri)
+		}
+		return spotify.ResolveMedia(uri)
+	}
 	resolveVideo = spotify.ResolveVideo
 )
 

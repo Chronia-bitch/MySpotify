@@ -53,6 +53,8 @@ type Track struct {
 	Queued bool `json:"queued,omitempty"`
 	// Released is an episode's release date, formatted as 2006-01-02.
 	Released string `json:"released,omitempty"`
+	// Permalink is an external web URL for non-Spotify tracks (e.g. SoundCloud).
+	Permalink string `json:"permalink,omitempty"`
 }
 
 // ArtistNames joins the track's artists as the credits read.
@@ -69,11 +71,24 @@ func (t *Track) Playable() bool { return !t.Unplayable }
 // Unnamed reports whether t is known by little more than its URI: without
 // its name, or its artist's, as Connect gives some tracks.
 func (t *Track) Unnamed() bool         { return t.Name == "" || len(t.Artists) == 0 || t.Artists[0].Name == "" }
-func (t *Track) Length() time.Duration { return time.Duration(t.Duration) * time.Millisecond }
-func (t *Track) URI() string           { return "spotify:" + t.kind() + ":" + t.ID }
+// IsSoundCloud reports whether t is a SoundCloud track.
+func (t *Track) IsSoundCloud() bool { return strings.HasPrefix(t.ID, "sc:") }
 
-// URL is the track's page on the web player.
-func (t *Track) URL() string { return "https://open.spotify.com/" + t.kind() + "/" + t.ID }
+func (t *Track) Length() time.Duration { return time.Duration(t.Duration) * time.Millisecond }
+func (t *Track) URI() string {
+	if id, ok := strings.CutPrefix(t.ID, "sc:"); ok {
+		return "soundcloud:track:" + id
+	}
+	return "spotify:" + t.kind() + ":" + t.ID
+}
+
+// URL is the track's page on its web player.
+func (t *Track) URL() string {
+	if t.IsSoundCloud() && t.Permalink != "" {
+		return t.Permalink
+	}
+	return "https://open.spotify.com/" + t.kind() + "/" + t.ID
+}
 
 func (t *Track) kind() string {
 	if t.Episode {

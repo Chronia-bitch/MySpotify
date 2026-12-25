@@ -242,7 +242,7 @@ func (a *app) playlistPage(c *ui.Context) {
 			})
 		}
 	}
-	a.trackRows(c, pl.Tracks, false, func(c *ui.Context) { a.playlistHeader(c, pl, orig) }, footer, orig)
+	a.trackRows(c, pl.Tracks, isLocalPlaylist(id), func(c *ui.Context) { a.playlistHeader(c, pl, orig) }, footer, orig)
 }
 
 func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
@@ -254,6 +254,8 @@ func (a *app) playlistHeader(c *ui.Context, pl *spotify.Playlist, orig []int) {
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
 			kind, countKey := l10n.T("歌单"), "songCount"
 			switch {
+			case isLocalPlaylist(pl.ID):
+				kind = l10n.T("本地歌单")
 			case strings.HasPrefix(pl.ID, "spotify:album:"):
 				kind = l10n.T("专辑")
 			case strings.HasPrefix(pl.ID, "spotify:show:"):
@@ -501,14 +503,80 @@ func foldCompare(x, y string) int {
 // screenful and more, where finding a song by name pays.
 const filterMinTracks = 12
 
+func (a *app) searchSourceChips(c *ui.Context) {
+	if len(a.scResults) == 0 && !a.scSearching && a.searchSource != 2 {
+		return
+	}
+	p := a.pal
+	tabs := []struct {
+		id    int
+		label string
+	}{
+		{0, l10n.T("全部")},
+		{1, "Spotify"},
+		{2, "SoundCloud"},
+	}
+	ui.Row(c.Key("search-sources")).Gap(8).Margin(0, 0, 16, 0).Children(func() {
+		for _, tab := range tabs {
+			on := a.searchSource == tab.id
+			b := ui.ButtonBase(c.Key(tab.label)).Height(30).PaddingX(14).Radius(999).Center().FocusRing(false).Label(tab.label)
+			bg, fg, border := p.panelDark, p.text, p.hairline
+			switch {
+			case on && tab.id == 2:
+				bg, fg, border = ui.Hex("#ff5500").Alpha(0.45), white, ui.Hex("#ff5500").Alpha(0.55)
+			case on:
+				bg, fg, border = p.accent.Alpha(0.50), white, p.accent.Alpha(0.45)
+			case b.Hovered():
+				bg = p.press
+			}
+			b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond})).Border(1, border)
+			b.Children(func() {
+				ui.Text(c, tab.label).FontSize(12.5).FontWeight(600).TextColor(fg).SingleLine()
+			})
+			if b.Clicked() {
+				a.searchSource = tab.id
+				a.pageScroll = ui.ScrollState{}
+			}
+		}
+	})
+}
+
 func (a *app) searchPage(c *ui.Context) {
+	if a.searchSource == 2 {
+		if len(a.scResults) == 0 && a.scSearching {
+			a.trackSkeleton(c, a.pageShimmer(c), true, func(c *ui.Context) {
+				a.heading(c, "“"+a.searched+"”", "SoundCloud")
+				a.searchSourceChips(c)
+			})
+			return
+		}
+		if len(a.scResults) == 0 {
+			msg := a.scSearchErr
+			if msg == "" {
+				msg = l10n.T("没有找到相关歌曲")
+			}
+			top, bottom := a.insets(c)
+			ui.Column(c).Grow(1).Padding(top+pageGap, pagePad, bottom, pagePad).Children(func() {
+				a.heading(c, "“"+a.searched+"”", "SoundCloud")
+				a.searchSourceChips(c)
+				a.centered(c, msg, nil)
+			})
+			return
+		}
+		a.trackRows(c, a.scResults, true, func(c *ui.Context) {
+			a.heading(c, "“"+a.searched+"”", "SoundCloud")
+			a.searchSourceChips(c)
+		}, nil, nil)
+		return
+	}
 	if len(a.results) == 0 && a.searching {
 		a.trackSkeleton(c, a.pageShimmer(c), true, func(c *ui.Context) {
 			a.heading(c, "“"+a.searched+"”", l10n.T("搜索"))
+			a.searchSourceChips(c)
 		})
 		return
 	}
-	if len(a.results) == 0 {
+	if len(a.results) == 0 && len(a.scResults) == 0 {
 		msg := a.searchErr
 		if msg == "" {
 			msg = l10n.T("没有找到相关歌曲")
@@ -516,13 +584,21 @@ func (a *app) searchPage(c *ui.Context) {
 		top, bottom := a.insets(c)
 		ui.Column(c).Grow(1).Padding(top+pageGap, pagePad, bottom, pagePad).Children(func() {
 			a.heading(c, "“"+a.searched+"”", l10n.T("搜索"))
+			a.searchSourceChips(c)
 			a.centered(c, msg, nil)
 		})
 		return
 	}
+	if len(a.results) == 0 && len(a.scResults) > 0 {
+		a.trackRows(c, a.scResults, true, func(c *ui.Context) {
+			a.heading(c, "“"+a.searched+"”", l10n.T("搜索"))
+			a.searchSourceChips(c)
+		}, nil, nil)
+		return
+	}
 	// The artists first, then the songs, the most relevant few of them
-	// unless asked for all, then a row of albums, playlists and podcasts.
-	// Clicking a song plays that single track.
+	// unless asked for all, then SoundCloud tracks (in All mode) and albums,
+	// playlists and podcasts. Clicking a song plays that single track.
 	songs := a.results
 	if !a.songsOpen {
 		songs = songs[:min(len(songs), searchSongs)]
@@ -530,12 +606,27 @@ func (a *app) searchPage(c *ui.Context) {
 	title := func(s string) {
 		ui.Text(c, s).FontSize(19).FontWeight(700).LetterSpacing(-0.3).Margin(4, 0, 14, 0)
 	}
+	showSC := a.searchSource == 0 && len(a.scResults) > 0
 	var footer func(c *ui.Context)
-	if len(a.foundAlbums)+len(a.foundLists)+len(a.foundShows) > 0 {
+	if showSC || len(a.foundAlbums)+len(a.foundLists)+len(a.foundShows) > 0 {
 		footer = func(c *ui.Context) {
 			// A row of each, the best: the rest a search more precise finds.
 			cols := a.columns(c, 150)
 			ui.Column(c).PaddingX(12).Margin(30, 0, 0, 0).Children(func() {
+				if showSC {
+					ui.Row(c).AlignItems(ui.Center).Margin(0, 0, 10, 0).Children(func() {
+						ui.Text(c, "SoundCloud").FontSize(19).FontWeight(700).LetterSpacing(-0.3).Grow(1)
+						if len(a.scResults) > 5 && ui.Button(c.Key("sc-all"), l10n.T("显示全部")).Clicked() {
+							a.searchSource = 2
+							a.pageScroll = ui.ScrollState{}
+						}
+					})
+					scPreview := a.scResults[:min(len(a.scResults), 5)]
+					for i := range scPreview {
+						a.soundCloudSearchRow(c.Key("sc-"+scPreview[i].ID), &scPreview[i], i)
+					}
+					ui.Box(c).Height(26)
+				}
 				for _, s := range []struct {
 					name  string
 					lists []spotify.Playlist
@@ -555,6 +646,7 @@ func (a *app) searchPage(c *ui.Context) {
 	}
 	a.trackRows(c, songs, true, func(c *ui.Context) {
 		a.heading(c, "“"+a.searched+"”", l10n.T("搜索"))
+		a.searchSourceChips(c)
 		ui.Column(c).PaddingX(12).Margin(0, 0, 8, 0).Children(func() {
 			if len(a.found) > 0 {
 				title(l10n.T("艺人"))
@@ -575,6 +667,56 @@ func (a *app) searchPage(c *ui.Context) {
 			})
 		})
 	}, footer, nil)
+}
+
+func (a *app) soundCloudSearchRow(c *ui.Context, tr *spotify.Track, idx int) {
+	p := a.pal
+	cur := a.pl.Current()
+	playing := cur != nil && cur.ID == tr.ID
+	row := ui.ButtonBase(c).Height(52).PaddingX(12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
+		ContextMenu(a.songItems(tr, ""))
+	hovered := row.Hovered()
+	bg := ui.Transparent
+	switch {
+	case playing:
+		bg = p.accent.Alpha(0.12)
+	case hovered:
+		bg = p.hover
+	}
+	row.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: 100 * time.Millisecond}))
+	row.Children(func() {
+		ui.Box(c).Width(24).Center().Children(func() {
+			switch {
+			case playing:
+				a.nowPlayingBars(c)
+			case hovered:
+				ui.Icon(c, iconPlay).Size(13, 13).TextColor(p.text)
+			default:
+				ui.Textf(c, "%d", idx+1).FontSize(13).FontFeatures("tnum").TextColor(p.faint)
+			}
+		})
+		a.cover(c, tr.Album.PicURL, 96, 36, 6)
+		ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(3).Children(func() {
+			name := p.text
+			if playing {
+				name = p.accent
+			}
+			ui.Text(c, tr.Name).FontWeight(500).TextColor(name).FontSize(14).SingleLine()
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				scBadge(c)
+				a.artistLinks(c.Key("by"), tr.Artists, 12.5, p.muted, p.text)
+			})
+		})
+		ui.Text(c, clock(tr.Length())).FontSize(12.5).FontFeatures("tnum").TextColor(p.faint).Width(44).TextAlign(ui.End)
+	})
+	if row.Clicked() && tr.Playable() {
+		a.playFromContext(spotify.HomeItem{}, trackContextURI(tr), []spotify.Track{*tr}, 0)
+	}
+}
+
+func scBadge(c *ui.Context) {
+	ui.Text(c, "SC").FontSize(9).FontWeight(800).TextColor(ui.Hex("#ff7733")).
+		Padding(0, 4).Radius(3).Background(ui.Hex("#ff5500").Alpha(0.16)).Border(1, ui.Hex("#ff5500").Alpha(0.45))
 }
 
 // searchSongs is how many songs a search lists until asked for all of them.
@@ -698,7 +840,7 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 					ui.Textf(c, "%d", at+1).FontSize(13).FontFeatures("tnum").TextColor(p.faint)
 				}
 			})
-			if covers {
+			if covers || tr.IsSoundCloud() {
 				a.cover(c, tr.Album.PicURL, 96, 38, 6)
 			}
 			ui.Column(c).Grow(3).Basis(0).MinWidth(0).Gap(3).Children(func() {
@@ -708,6 +850,9 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 				}
 				ui.Text(c, tr.Name).FontWeight(500).TextColor(name).FontSize(14).SingleLine()
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					if tr.IsSoundCloud() {
+						scBadge(c)
+					}
 					if !tr.Playable() {
 						ui.Text(c, l10n.T("不可播放")).FontSize(9).FontWeight(800).TextColor(p.accent).Padding(0, 4).Radius(3).Border(1, p.accent.Alpha(0.6))
 					} else if tr.Video && a.mvTag(c.Key("mv"), tr).Clicked() {

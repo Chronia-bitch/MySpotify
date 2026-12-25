@@ -707,6 +707,30 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []spotify.Playlist,
 	}
 }
 
+// localPlaylistSection lists the listener's local mixed playlists (Spotify +
+// SoundCloud) in the sidebar, with a button to create a new one anytime.
+func (a *app) localPlaylistSection(c *ui.Context) {
+	p := a.pal
+	title := l10n.T("本地歌单")
+	ui.Row(c.Key("local-playlists-head")).AlignItems(ui.Center).Margin(18, 4, 6, 10).Children(func() {
+		ui.Text(c, title).FontSize(11.5).FontWeight(600).TextColor(p.faint).Grow(1)
+		if iconButton(c.Key("new-local"), iconPlus, 13, p.faint, l10n.T("新建本地歌单")).Clicked() {
+			a.newLocalPlaylist(nil)
+		}
+	})
+	if a.settings.MyPlaylistGrid && len(a.localPlaylists) > 0 {
+		ui.Grid(c.Key("local-playlists-grid")).Columns(2).Gap(6).Children(func() {
+			for i := range a.localPlaylists {
+				a.myPlaylist(c, &a.localPlaylists[i], true, true)
+			}
+		})
+		return
+	}
+	for i := range a.localPlaylists {
+		a.myPlaylist(c, &a.localPlaylists[i], true, false)
+	}
+}
+
 // myPlaylist is one of the listener's lists in the sidebar: a row, or in the
 // grid a cover over its name.
 func (a *app) myPlaylist(c *ui.Context, pl *spotify.Playlist, mine, grid bool) {
